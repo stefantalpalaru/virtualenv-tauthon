@@ -10,8 +10,21 @@ With this module and Tauthon installed, you can create a Tauthon-based virtual e
 virtualenv -p tauthon2.8 my_venv
 ```
 
-Since we rely on Virtualenv's Python2 support, you need to use [Virtualenv
+You can also use `-p tauthon`, `-p 2.8` or `-p python2.7`.
+
+This works with Virtualenv 20.4.0 or newer, except 21.16.0, which rejects Python2 interpreters before asking
+any plugin.
+
+For Tauthon 2.8.5 or older, we rely on Virtualenv's Python2 support, so you need to use [Virtualenv
 20.21.1 or older](https://github.com/pypa/virtualenv/pull/2548).
+
+With tox 4.71 or newer, you need an empty "virtualenv_spec" in "tox.ini":
+
+```ini
+[testenv]
+basepython = tauthon2.8
+virtualenv_spec =
+```
 
 ## Installation
 
@@ -19,6 +32,12 @@ This package is [available on PyPi](https://pypi.org/project/virtualenv-tauthon)
 
 ```shell
 pip install virtualenv-tauthon
+```
+
+## Testing
+
+```shell
+TAUTHON=/path/to/tauthon2.8 python -m pytest tests
 ```
 
 ## License

@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  # Virtualenv changes often: test every week with its newest release and its main branch
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+env:
+  TAUTHON_REPOSITORY: naftaliharris/tauthon
+  TAUTHON_REF: master
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # a failure marked as a warning shows a change to come, not a broken plugin
+    continue-on-error: ${{ matrix.warning || false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - virtualenv: virtualenv==20.4.0  # the oldest that works
+            python-version: "3.10"
+          - virtualenv: virtualenv==20.*
+            python-version: "3.13"
+          - virtualenv: virtualenv
+            python-version: "3.x"
+          # not released yet: show early what has to change
+          - virtualenv: >-
+              git+https://github.com/pypa/virtualenv.git@main
+              git+https://github.com/tox-dev/python-discovery.git@main
+            python-version: "3.x"
+            warning: true
+          # Tauthon without the venv module needs the Python 2 support of Virtualenv, which ended with 20.21
+          - virtualenv: virtualenv==20.21.*
+            python-version: "3.11"
+            tauthon: v2.8.5
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Check out Tauthon
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.TAUTHON_REPOSITORY }}
+          ref: ${{ matrix.tauthon || env.TAUTHON_REF }}
+          path: tauthon-src
+
+      - name: Cache Tauthon
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: ~/tauthon
+          key: tauthon-${{ runner.os }}-${{ hashFiles('tauthon-src/**/*.c', 'tauthon-src/Lib/**/*.py', 'tauthon-src/configure') }}
+
+      - name: Build Tauthon
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: tauthon-src
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev zlib1g-dev libbz2-dev libffi-dev
+          ./configure --prefix="$HOME/tauthon" CFLAGS="-std=gnu11 -fwrapv"
+          make -j"$(nproc)"
+          make install
+
+      - name: Install Virtualenv and tox
+        # in one step, so that pip picks a tox that works with this Virtualenv
+        run: python -m pip install --upgrade . tox pytest ${{ matrix.virtualenv }}
+
+      - name: Test
+        run: |
+          export TAUTHON="$HOME/tauthon/bin/tauthon2.8"
+          python -m pip list | grep -i -E "^(virtualenv|tox|python-discovery) "
+          python -m pytest -v tests
